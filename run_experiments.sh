@@ -114,6 +114,16 @@ uv run python scripts/board_flip_world_model_test.py \
     --mode championship --layer 5 \
     --output data/board_flip_champ_on_champ.json
 
+# --- Nanda attack: persistence of the edit (one-shot vs persistent patch) ---
+
+uv run python scripts/board_flip_persistence_test.py \
+    --games data/games_synthetic_test.json \
+    --probes data/board_probes_synthetic.pt \
+    --mode synthetic --layer 5 \
+    --n-games 300 \
+    --output data/board_flip_persistence_syn_on_syn.json \
+    | tee "$LOGS/board_flip_persistence_syn_on_syn.log"
+
 # --- Nanda attack: n_flips sweep (1-5) ---
 
 uv run python scripts/board_flip_intervention_test.py \

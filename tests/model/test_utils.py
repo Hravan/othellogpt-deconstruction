@@ -311,3 +311,84 @@ def test_rollout_does_not_modify_sequence(random_model, opening_board):
     seq_before = list(OPENING)
     rollout(random_model, OPENING, board, next_player, n_steps=5, device=torch.device("cpu"))
     assert OPENING == seq_before
+
+
+# ---------------------------------------------------------------------------
+# dual_track_rollout
+# ---------------------------------------------------------------------------
+
+from othellogpt_deconstruction.intervention.hooks import patch_activations
+from othellogpt_deconstruction.model.utils import (
+    MOVE_CLASSES, LEGAL_BOTH, LEGAL_NEITHER, LEGAL_SOURCE_ONLY, LEGAL_TARGET_ONLY,
+    classify_move, dual_track_rollout,
+)
+
+
+def test_classify_move_all_classes():
+    source_legal = {1, 2}
+    target_legal = {2, 3}
+    assert classify_move(2, source_legal, target_legal) == LEGAL_BOTH
+    assert classify_move(3, source_legal, target_legal) == LEGAL_TARGET_ONLY
+    assert classify_move(1, source_legal, target_legal) == LEGAL_SOURCE_ONLY
+    assert classify_move(4, source_legal, target_legal) == LEGAL_NEITHER
+
+
+def test_dual_track_rollout_length_and_labels(random_model, opening_board):
+    board, next_player = opening_board
+    labels = dual_track_rollout(
+        random_model, OPENING, board, board, next_player, 5, torch.device("cpu"),
+    )
+    assert 1 <= len(labels) <= 6
+    assert all(label in MOVE_CLASSES for label in labels)
+
+
+def test_dual_track_rollout_identical_boards_never_one_sided(random_model, opening_board):
+    """With B == B' a move is legal on both tracks or on neither."""
+    board, next_player = opening_board
+    labels = dual_track_rollout(
+        random_model, OPENING, board, board, next_player, 5, torch.device("cpu"),
+    )
+    assert set(labels) <= {LEGAL_BOTH, LEGAL_NEITHER}
+
+
+def test_patch_at_earlier_position_changes_later_prediction(random_model):
+    """A patch at an earlier position must reach the last position through attention."""
+    device = torch.device("cpu")
+    x = encode_sequence(OPENING, device)
+    probs_clean = forward_pass(random_model, x, len(OPENING))
+    embedding_size = random_model.blocks[0].ln1.normalized_shape[0]
+    # Not a constant vector: LayerNorm subtracts the mean and would erase it.
+    patch = 5.0 * torch.randn(embedding_size, generator=torch.Generator().manual_seed(0))
+    with patch_activations(random_model, len(OPENING), {2: patch}, position=1):
+        probs_patched = forward_pass(random_model, x, len(OPENING))
+    assert not torch.allclose(probs_clean, probs_patched)
+
+
+def test_persistent_and_one_shot_agree_at_step_zero(random_model, opening_board):
+    board, next_player = opening_board
+    embedding_size = random_model.blocks[0].ln1.normalized_shape[0]
+    patches = {3: 5.0 * torch.randn(embedding_size, generator=torch.Generator().manual_seed(0))}
+    persistent = dual_track_rollout(
+        random_model, OPENING, board, board, next_player, 3, torch.device("cpu"),
+        patches=patches, persistent=True,
+    )
+    one_shot = dual_track_rollout(
+        random_model, OPENING, board, board, next_player, 3, torch.device("cpu"),
+        patches=patches, persistent=False,
+    )
+    assert persistent[0] == one_shot[0]
+
+
+def test_forced_dual_track_masses_shape(random_model, opening_board):
+    from othellogpt_deconstruction.model.utils import forced_dual_track_masses
+    board, next_player = opening_board
+    embedding_size = random_model.blocks[0].ln1.normalized_shape[0]
+    patches = {3: 5.0 * torch.randn(embedding_size, generator=torch.Generator().manual_seed(0))}
+    steps = forced_dual_track_masses(
+        random_model, OPENING, board, board, next_player, 3, torch.device("cpu"), patches,
+    )
+    assert 1 <= len(steps) <= 4
+    for row in steps:
+        # Identical boards: nothing is legal on one board only.
+        assert row["n_target_only"] == 0 and row["n_source_only"] == 0
+        assert 0.0 <= row["persistent_shared_mass"] <= 1.0 + 1e-6

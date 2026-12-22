@@ -217,3 +217,8 @@ __marimo__/
 
 data
 ckpts
+# Local-only material (not part of this repository)
+claude-api-key.txt
+papers/
+muse/
+intervening_probe_interact_column.ipynb

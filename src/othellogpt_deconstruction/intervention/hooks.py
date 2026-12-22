@@ -103,6 +103,7 @@ def patch_activations(
     patches: dict[int, torch.Tensor],
     alpha: float = 1.0,
     replace: bool = False,
+    position: int | None = None,
 ):
     """
     Context manager that modifies residual stream activations at specified
@@ -116,6 +117,10 @@ def patch_activations(
     alpha      : scaling factor for patches (1.0 = full patch); ignored when replace=True
     replace    : if True, set the activation to patches[layer] directly instead
                  of adding alpha * patches[layer] to the existing activation
+    position   : token position to patch (default: the last token, seq_length - 1).
+                 Set it to an earlier position to keep an intervention in the
+                 context while the sequence grows: later positions then read the
+                 patched activation through attention.
 
     Usage
     -----
@@ -123,16 +128,16 @@ def patch_activations(
             probs = get_distribution(model, seq)
     """
     hooks = []
-    last_pos = seq_length - 1
+    patch_position = seq_length - 1 if position is None else position
 
     def make_hook(layer_idx: int, patch: torch.Tensor):
         def hook(module, input, output):
             # output shape: (batch, seq, embd)
             patched = output.clone()
             if replace:
-                patched[0, last_pos, :] = patch
+                patched[0, patch_position, :] = patch
             else:
-                patched[0, last_pos, :] = patched[0, last_pos, :] + alpha * patch
+                patched[0, patch_position, :] = patched[0, patch_position, :] + alpha * patch
             return patched
         return hook
 

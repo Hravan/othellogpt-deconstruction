@@ -1,7 +1,7 @@
 [project]
 name = "othello-gpt-deconstruction"
 version = "0.1.0"
-description = "Add your description here"
+description = "Experiments testing the OthelloGPT world-model claim"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -12,12 +12,6 @@ dependencies = [
     "scikit-learn>=1.6.0",
     "tqdm>=4.67.3",
     "psutil>=7.2.2",
-    "openai>=2.30.0",
-    "python-dotenv>=1.2.2",
-    "transformers>=4.40.0",
-    "datasets>=2.19.0",
-    "vaderSentiment>=3.3.2",
-    "bitsandbytes>=0.49.2",
 ]
 
 [build-system]
@@ -32,11 +26,6 @@ packages = ["src/othellogpt_deconstruction"]
 
 [tool.uv.sources]
 mingpt = { path = "mingpt", editable = true }
-
-[tool.uv.workspace]
-members = [
-    "semantic-sensitivity",
-]
 
 [dependency-groups]
 dev = [
